@@ -29,7 +29,7 @@ const _screenshotKeys = {'enabled', 'locale'};
 const _fileKeys = {'driver_file', 'test_file'};
 const _deviceKeys = {
   'platform', 'class', 'avd', 'simulator', 'port_number', 'driver_file', 'test_file', 'phone_type',
-  'flutter_command',
+  'flutter_command', 'system_image', 'device_type',
 };
 const _flavorKeys = {'tests', 'devices', 'stores', 'driver_file', 'test_file', 'screenshots'};
 const _reservedParameters = {'testcase_name', 'flavor', 'phone_type'};

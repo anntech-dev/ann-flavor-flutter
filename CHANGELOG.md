@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.18.0
+
+**Changed:** `validate` and `validate-testspec` accept the device keys `system_image` and `device_type` of a version 2 `anntestspec.yaml`, which Fastlane 1.8.0 uses to create emulators and simulators; 1.17.0 warned that they are unknown.
+
+
 ## 1.17.0
 
 **Added:** `validate` and `validate-testspec` now check version 2 of `anntestspec.yaml` (`version: 2`): the devices with their platform and screenshot class, the flavors with their tests, devices, stores and screenshots, and a warning when a store's needed screenshot class has no device. In version 2, `screenshots.enabled` must be `true` or `false`. `IOS_IPHONE_6_3_INCH` is a known `phone_type`. **Changed:** a `version` other than `1` or `2` is now an error, and `validate-testspec` now warns about a flavor that `annspec.yaml` does not have, as `validate` already did.
