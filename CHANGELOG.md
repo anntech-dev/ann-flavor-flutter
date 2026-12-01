@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.20.0
+
+**Changed:** `validate` and `validate-testspec` check the `run` settings of a version 2 `anntestspec.yaml`, which Fastlane 1.12.0 reads: `headless`, `set_locale` and `wipe_data` must be `true` or `false`, and `boot_timeout`, `settle_time` and `test_timeout` whole numbers of 0 or more; an unknown platform or setting gets a warning. A `screenshots.locale` that is not written like `en-US`, `ja` or `zh-Hans` is now an error, since Fastlane 1.12.0 gives the devices that language. A test case parameter named `test_locale` gets a warning: the tooling sets it.
+
+
+## 1.19.0
+
+**Changed:** `validate` and `validate-testspec` check the new device key `screen` of a version 2 `anntestspec.yaml`, which Fastlane 1.10.0 uses to create an Android emulator with that screen. It is an error when it is not `width`, `height` and `density` as positive whole numbers, or when devices of one emulator give different screens; on an iOS device it is ignored, with a warning.
+
+
 ## 1.18.0
 
 **Changed:** `validate` and `validate-testspec` accept the device keys `system_image` and `device_type` of a version 2 `anntestspec.yaml`, which Fastlane 1.8.0 uses to create emulators and simulators; 1.17.0 warned that they are unknown.

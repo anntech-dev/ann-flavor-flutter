@@ -7,7 +7,7 @@ import 'package:yaml/yaml.dart';
 
 import '../lib_cli/validators/testspec_validator.dart';
 
-/// Test spec version 2: REQ-FCLI-00080, REQ-TEST-00010 to 00050, on the shared fixtures.
+/// Test spec version 2: REQ-FCLI-00080, REQ-TEST-00010 to 00060, on the shared fixtures.
 void main() {
   final fixtures = p.normalize(p.join(Directory.current.path, '..', '..', 'test-fixtures', 'testspec'));
 
@@ -74,6 +74,23 @@ void main() {
           const []);
 
       expect(result.errors.map((i) => i.path), ['annai_app_tests.screenshots.enabled']);
+    });
+  }
+
+  for (final e in {
+    'en_US': 'Write it as en-US.',
+    'zh_Hant_TW': 'Write it as zh-Hant-TW.',
+    'english': 'Give a language, with an optional script and region, joined by hyphens.',
+  }.entries) {
+    test('the error for the locale ${e.key} says how to write it', () {
+      final result = validate(
+          File(p.join(fixtures, 'v2_full.yaml'))
+              .readAsStringSync()
+              .replaceFirst('  version: 2\n', '  version: 2\n  screenshots:\n    locale: ${e.key}\n'),
+          const []);
+
+      expect(result.errors.map((i) => i.path), ['annai_app_tests.screenshots.locale']);
+      expect(result.errors.single.fix, e.value);
     });
   }
 

@@ -24,15 +24,23 @@ const _stores = {
   'app_store': _Store('ios', {'iphone_medium', 'iphone_large'}, {'apple_tv'}),
 };
 
-const _rootKeys = {'version', 'screenshots', 'stores', 'defaults', 'devices', 'flavor'};
+const _rootKeys = {'version', 'screenshots', 'run', 'stores', 'defaults', 'devices', 'flavor'};
 const _screenshotKeys = {'enabled', 'locale'};
 const _fileKeys = {'driver_file', 'test_file'};
 const _deviceKeys = {
   'platform', 'class', 'avd', 'simulator', 'port_number', 'driver_file', 'test_file', 'phone_type',
-  'flutter_command', 'system_image', 'device_type',
+  'flutter_command', 'system_image', 'device_type', 'screen',
 };
+const _screenKeys = ['width', 'height', 'density'];
 const _flavorKeys = {'tests', 'devices', 'stores', 'driver_file', 'test_file', 'screenshots'};
-const _reservedParameters = {'testcase_name', 'flavor', 'phone_type'};
+const _reservedParameters = {'testcase_name', 'flavor', 'phone_type', 'test_locale'};
+
+/// The settings of run.<platform> (REQ-TEST-00060).
+const _runSwitches = {'headless', 'set_locale', 'wipe_data'};
+const _runNumbers = {'boot_timeout', 'settle_time', 'test_timeout'};
+
+/// A language, with an optional script and region, joined by hyphens.
+final _localeForm = RegExp(r'^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$');
 
 class _Device {
   final String platform;
@@ -67,6 +75,8 @@ class TestspecV2Validator {
       _error('annai_app_tests.screenshots.enabled', 'screenshots.enabled must be true or false.',
           'Words such as yes, no, on and off are read differently by different tools.');
     }
+    _checkLocale(screenshots['locale']);
+    _checkRun(root['run']);
     final defaults = _section(root, 'defaults', _fileKeys);
     final rootStores = _storeList(root['stores'], 'annai_app_tests.stores');
 
@@ -117,6 +127,56 @@ class TestspecV2Validator {
     return value;
   }
 
+  /// The screenshot locale is also the language the devices are given (REQ-TEST-00010).
+  void _checkLocale(dynamic value) {
+    final locale = '${value ?? ''}'.trim();
+    if (locale.isEmpty || _localeForm.hasMatch(locale)) return;
+
+    final hyphenated = locale.replaceAll('_', '-');
+    _error(
+        'annai_app_tests.screenshots.locale',
+        "'$locale' is not a language such as en-US, ja or zh-Hans.",
+        _localeForm.hasMatch(hyphenated)
+            ? 'Write it as $hyphenated.'
+            : 'Give a language, with an optional script and region, joined by hyphens.');
+  }
+
+  /// How the devices of each platform are run (REQ-TEST-00060).
+  void _checkRun(dynamic run) {
+    if (run == null) return;
+    const example = 'For example  run: { android: { headless: true } }';
+    if (run is! YamlMap) {
+      _error('annai_app_tests.run', "'run' must be a map of platforms.", example);
+      return;
+    }
+    for (final e in run.entries) {
+      final path = 'annai_app_tests.run.${e.key}';
+      if (!_classes.containsKey(e.key)) {
+        _warning(path, "'${e.key}' is not a platform; it is ignored.", 'Platforms: ${_classes.keys.join(', ')}.');
+        continue;
+      }
+      final settings = e.value;
+      if (settings == null) continue;
+      if (settings is! YamlMap) {
+        _error(path, "'${e.key}' must be a map of settings.", example);
+        continue;
+      }
+      _unknownKeys(settings, {..._runSwitches, ..._runNumbers}, path);
+      for (final key in _runSwitches) {
+        final value = settings[key];
+        if (value != null && value is! bool) {
+          _error('$path.$key', '$key must be true or false.');
+        }
+      }
+      for (final key in _runNumbers) {
+        final value = settings[key];
+        if (value != null && (value is! int || value < 0)) {
+          _error('$path.$key', '$key must be a whole number of 0 or more.');
+        }
+      }
+    }
+  }
+
   /// The known stores of a `stores` list, or null when none is given.
   List<String>? _storeList(dynamic value, String path) {
     if (value == null) return null;
@@ -134,6 +194,8 @@ class TestspecV2Validator {
   void _checkDevices(YamlMap devices) {
     final portOfAvd = <String, int>{};
     final avdOfPort = <int, String>{};
+    // AVD => the screen of the first device that names it, as text; 'none' without one.
+    final screenOfAvd = <String, String>{};
     for (final e in devices.entries) {
       final path = 'annai_app_tests.devices.${e.key}';
       final entry = e.value is YamlMap ? e.value as YamlMap : YamlMap();
@@ -170,6 +232,8 @@ class TestspecV2Validator {
         }
       }
 
+      _checkScreen(entry['screen'], '$path.screen', platform as String, target, screenOfAvd);
+
       final phoneType = entry['phone_type'];
       if (phoneType != null) {
         for (final type in '$phoneType'.split(',').map((t) => t.trim()).where((t) => t.isNotEmpty)) {
@@ -180,8 +244,37 @@ class TestspecV2Validator {
       }
 
       if (classes.contains(deviceClass)) {
-        _devices['${e.key}'] = _Device(platform as String, deviceClass as String, entry);
+        _devices['${e.key}'] = _Device(platform, deviceClass as String, entry);
       }
+    }
+  }
+
+  /// The screen an Android emulator is created with (REQ-TEST-00020). An AVD has one screen, so the
+  /// devices that name it have to agree.
+  void _checkScreen(
+      dynamic screen, String path, String platform, String avd, Map<String, String> screenOfAvd) {
+    if (platform != 'android') {
+      if (screen != null) {
+        _warning(path, "'screen' is for Android devices; it is ignored.");
+      }
+      return;
+    }
+
+    var text = 'none';
+    if (screen != null) {
+      final map = screen is YamlMap ? screen : YamlMap();
+      final values = [for (final key in _screenKeys) map[key]];
+      if (!values.every((v) => v is int && v > 0)) {
+        _error(path, 'screen must have width, height and density as positive whole numbers.',
+            'For example  screen: { width: 2560, height: 1440, density: 320 }');
+        return;
+      }
+      _unknownKeys(map, _screenKeys.toSet(), path);
+      text = values.join(' ');
+    }
+    if (avd.isNotEmpty && screenOfAvd.putIfAbsent(avd, () => text) != text) {
+      _error(path, "AVD '$avd' is named by devices with different screens.",
+          'Give every device of the AVD the same screen, or none.');
     }
   }
 
