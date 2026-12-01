@@ -5,11 +5,14 @@ import 'testspec_validator.dart';
 
 const _classes = {
   'android': {'phone', 'tablet_7', 'tablet_10', 'tv', 'wear'},
-  'ios': {'iphone_medium', 'iphone_large', 'ipad_13', 'apple_tv'},
+  'ios': {'iphone_medium', 'iphone_large', 'iphone_duo', 'ipad_13', 'apple_tv'},
 };
 
 class _Store {
   final String platform;
+
+  /// The classes whose screenshots the store takes.
+  final Set<String> takes;
   final Set<String> needs;
 
   /// A flavor whose devices of the platform are all of these classes needs nothing more.
@@ -17,26 +20,27 @@ class _Store {
 
   /// Classes of which a flavor needs at least one.
   final Set<String> needsOneOf;
-  const _Store(this.platform, this.needs,
+  const _Store(this.platform, this.takes, this.needs,
       [this.enoughAlone = const {}, this.needsOneOf = const {}]);
 }
 
 const _stores = {
-  'google_play': _Store('android', {'phone'}, {'tv', 'wear'}),
-  'samsung_galaxy': _Store('android', {'phone'}),
-  'amazon': _Store('android', {}, {'tv'}, {'tablet_7', 'tablet_10'}),
-  'app_store': _Store('ios', {'iphone_medium', 'iphone_large'}, {'apple_tv'}),
+  'google_play': _Store('android', {'phone', 'tablet_7', 'tablet_10', 'tv', 'wear'}, {'phone'}, {'tv', 'wear'}),
+  'samsung_galaxy': _Store('android', {'phone'}, {'phone'}),
+  'amazon': _Store('android', {'tablet_7', 'tablet_10', 'tv'}, {}, {'tv'}, {'tablet_7', 'tablet_10'}),
+  'app_store': _Store('ios', {'iphone_medium', 'iphone_large', 'iphone_duo', 'ipad_13', 'apple_tv'},
+      {'iphone_medium', 'iphone_large'}, {'apple_tv'}),
 };
 
 const _rootKeys = {'version', 'screenshots', 'run', 'stores', 'defaults', 'devices', 'flavor'};
-const _screenshotKeys = {'enabled', 'locale'};
+const _screenshotKeys = {'enabled', 'locale', 'locales'};
 const _fileKeys = {'driver_file', 'test_file'};
 const _deviceKeys = {
   'platform', 'class', 'avd', 'simulator', 'port_number', 'driver_file', 'test_file', 'phone_type',
   'flutter_command', 'system_image', 'device_type', 'screen',
 };
 const _screenKeys = ['width', 'height', 'density'];
-const _flavorKeys = {'tests', 'devices', 'stores', 'driver_file', 'test_file', 'screenshots'};
+const _flavorKeys = {'tests', 'devices', 'stores', 'locales', 'driver_file', 'test_file', 'screenshots'};
 const _reservedParameters = {'testcase_name', 'flavor', 'phone_type', 'test_locale'};
 
 /// The settings of run.<platform> (REQ-TEST-00060).
@@ -53,7 +57,7 @@ class _Device {
   const _Device(this.platform, this.deviceClass, this.entry);
 }
 
-/// Checks a version 2 test spec (REQ-FCLI-00080, REQ-TEST-00010 to 00050).
+/// Checks a version 2 test spec (REQ-FCLI-00080, REQ-TEST-00010 to 00070).
 class TestspecV2Validator {
   final YamlMap root;
   final String projectRoot;
@@ -79,7 +83,12 @@ class TestspecV2Validator {
       _error('annai_app_tests.screenshots.enabled', 'screenshots.enabled must be true or false.',
           'Words such as yes, no, on and off are read differently by different tools.');
     }
-    _checkLocale(screenshots['locale']);
+    _checkLanguage(screenshots['locale'], 'annai_app_tests.screenshots.locale');
+    _checkLocales(screenshots['locales'], 'annai_app_tests.screenshots.locales');
+    if (screenshots['locales'] != null && '${screenshots['locale'] ?? ''}'.trim().isNotEmpty) {
+      _error('annai_app_tests.screenshots.locale', 'screenshots.locale and screenshots.locales are both given.',
+          'Remove one: screenshots.locale is the short form for one language.');
+    }
     _checkRun(root['run']);
     final defaults = _section(root, 'defaults', _fileKeys);
     final rootStores = _storeList(root['stores'], 'annai_app_tests.stores');
@@ -131,14 +140,43 @@ class TestspecV2Validator {
     return value;
   }
 
-  /// The screenshot locale is also the language the devices are given (REQ-TEST-00010).
-  void _checkLocale(dynamic value) {
+  /// The languages of `locales`: a list, or a map of android and ios lists (REQ-TEST-00070).
+  void _checkLocales(dynamic value, String path) {
+    if (value == null) return;
+    const example = 'For example  locales: [en-US, ta-IN]';
+    const message = "'locales' must be a list of languages, or a map of android and ios lists.";
+    if (value is YamlList) {
+      for (final language in value) {
+        _checkLanguage(language, path);
+      }
+      return;
+    }
+    if (value is! YamlMap) {
+      _error(path, message, example);
+      return;
+    }
+    for (final e in value.entries) {
+      if (!_classes.containsKey(e.key)) {
+        _warning('$path.${e.key}', "'${e.key}' is not a platform; it is ignored.",
+            'Platforms: ${_classes.keys.join(', ')}.');
+      } else if (e.value != null && e.value is! YamlList) {
+        _error('$path.${e.key}', message, example);
+      } else {
+        for (final language in e.value as YamlList? ?? const []) {
+          _checkLanguage(language, '$path.${e.key}');
+        }
+      }
+    }
+  }
+
+  /// A language names a store folder and is given to the devices (REQ-TEST-00010).
+  void _checkLanguage(dynamic value, String path) {
     final locale = '${value ?? ''}'.trim();
     if (locale.isEmpty || _localeForm.hasMatch(locale)) return;
 
     final hyphenated = locale.replaceAll('_', '-');
     _error(
-        'annai_app_tests.screenshots.locale',
+        path,
         "'$locale' is not a language such as en-US, ja or zh-Hans.",
         _localeForm.hasMatch(hyphenated)
             ? 'Write it as $hyphenated.'
@@ -304,12 +342,15 @@ class TestspecV2Validator {
     _unknownKeys(entry, _flavorKeys, path);
     _checkTests(entry['tests'], '$path.tests');
 
-    var names = _devices.keys.toList();
+    _checkLocales(entry['locales'], '$path.locales');
+
+    var names = <String>[];
     final listed = entry['devices'];
     if (listed != null && listed is! YamlList) {
       _error('$path.devices', "'devices' must be a list of device keys.");
-      names = [];
-    } else if (listed is YamlList) {
+    } else if (listed == null || (listed as YamlList).isEmpty) {
+      names = _defaultDevices(path, entry);
+    } else {
       final asked = listed.map((n) => '$n').toList();
       final unknown = asked.where((n) => !deviceNames.contains(n)).toList();
       if (unknown.isNotEmpty) {
@@ -345,6 +386,22 @@ class TestspecV2Validator {
         _checkFile(key, path, e.key, e.value.entry, entry, defaults);
       }
     }
+  }
+
+  /// The devices of a flavor that lists none: those one of its stores takes, all without a store
+  /// (REQ-TEST-00030).
+  List<String> _defaultDevices(String path, YamlMap entry) {
+    final given = [entry['stores'], root['stores']].whereType<YamlList>();
+    final stores = given.isEmpty ? const <String>[] : given.first.map((s) => '$s').toList();
+    final names = [
+      for (final e in _devices.entries)
+        if (stores.isEmpty || stores.any((s) => _stores[s]?.takes.contains(e.value.deviceClass) ?? false)) e.key,
+    ];
+    if (names.isEmpty && _devices.isNotEmpty) {
+      _warning('$path.devices', 'The flavor runs on no device: its stores take none of them (${stores.join(', ')}).',
+          'List  devices:  for the flavor, or add a device that one of its stores takes.');
+    }
+    return names;
   }
 
   void _checkTests(dynamic tests, String path) {

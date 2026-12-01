@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.22.0
+
+**Changed:** `validate` and `validate-testspec` know `locales` in a version 2 `anntestspec.yaml`, of the file and of a flavor, which Fastlane 1.14.0 reads, and check how each language is written. Giving both `screenshots.locale` and `screenshots.locales` is an error. A flavor without `devices` is now checked on the devices its stores take: two of one class are an error, and a flavor that gets none is a warning.
+
+**Changed:** `validate-testspec` knows the device class `iphone_duo` and the phone type `IOS_IPHONE_DUO`; the App Store takes the class.
+
+
 ## 1.21.0
 
 **Changed — new warnings:** `validate` now warns about a flavor with `stores.samsung_galaxy` or `stores.amazon` and no `app_id`, about a Samsung `app_id` that is not 12 digits, and about a missing key file or client setting that those stores need. `validate-testspec` now needs a `tablet_7` or `tablet_10` device for a flavor that lists `amazon`, unless it has only a TV; before, it asked for a phone.
