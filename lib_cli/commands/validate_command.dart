@@ -305,6 +305,65 @@ class ValidateCommand extends Command<void> {
       _validateAndroidFlavor(entry.key, entry.value, platform.defaults,
           (rawPlatform?['flavor'] as YamlMap?)?[entry.key] as YamlMap?, errors, warnings);
     }
+    _checkStoreSettings(platform, warnings);
+  }
+
+  /// REQ-STOR-00090: what the actions of the Samsung Galaxy Store and the Amazon Appstore need.
+  /// A credential is reported once, with the flavors that need it.
+  void _checkStoreSettings(core.AndroidPlatform platform, List<_Issue> warnings) {
+    bool blank(String? value) => value == null || value.trim().isEmpty;
+    final samsung = <String>[];
+    final amazon = <String>[];
+
+    for (final entry in platform.flavors.entries) {
+      final basePath = 'app.android.flavor.${entry.key}.stores';
+      final samsungStore = entry.value.stores?.samsungGalaxy;
+      if (samsungStore != null) {
+        samsung.add(entry.key);
+        final id = samsungStore.appId?.trim() ?? '';
+        if (id.isEmpty) {
+          warnings.add(_Issue(
+            '$basePath.samsung_galaxy',
+            '"app_id" is not set — the Galaxy Store actions skip this flavor.',
+            fix: 'Add the content ID from Seller Portal:  app_id: "000000000000"',
+          ));
+        } else if (!RegExp(r'^\d{12}$').hasMatch(id)) {
+          warnings.add(_Issue(
+            '$basePath.samsung_galaxy.app_id',
+            '"$id" is not a content ID: it has 12 digits and is written in quotes.',
+            fix: 'Copy the content ID from Seller Portal:  app_id: "000000000000"',
+          ));
+        }
+      }
+      final amazonStore = entry.value.stores?.amazon;
+      if (amazonStore != null) {
+        amazon.add(entry.key);
+        if (blank(amazonStore.appId)) {
+          warnings.add(_Issue(
+            '$basePath.amazon',
+            '"app_id" is not set — the Amazon Appstore actions skip this flavor.',
+            fix: 'Add the app ID from the Amazon Developer Console (not the ASIN).',
+          ));
+        }
+      }
+    }
+
+    final credentials = platform.defaults.credentials;
+    void needed(String path, String? value, List<String> flavors, String store, String fix) {
+      if (flavors.isEmpty || !blank(value)) return;
+      warnings.add(_Issue(
+        'app.android.default.credentials.$path',
+        'Not set, and needed for stores.$store of: ${flavors.join(', ')}.',
+        fix: fix,
+      ));
+    }
+
+    needed('samsung_galaxy.api_key', credentials?.samsungGalaxy?.apiKey, samsung, 'samsung_galaxy',
+        'Give the path of the service account JSON file (service_account_id, private_key).');
+    needed('amazon.client_id', credentials?.amazon?.clientId, amazon, 'amazon',
+        'Give the client ID of the security profile.');
+    needed('amazon.client_secret', credentials?.amazon?.clientSecret, amazon, 'amazon',
+        'Give the path of a file that holds the client secret.');
   }
 
   void _validateAndroidFlavor(

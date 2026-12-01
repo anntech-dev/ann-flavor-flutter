@@ -494,10 +494,10 @@ class AnnSpecParser {
       ? GooglePlayFlavorStore(priority: _parseInt(_map(m, 'google_play')['priority']))
       : null,
     samsungGalaxy: m.containsKey('samsung_galaxy')
-      ? SamsungGalaxyFlavorStore(appId: _map(m, 'samsung_galaxy')['app_id'] as String?)
+      ? SamsungGalaxyFlavorStore(appId: _map(m, 'samsung_galaxy')['app_id']?.toString())
       : null,
     amazon: m.containsKey('amazon')
-      ? AmazonFlavorStore(appId: _map(m, 'amazon')['app_id'] as String?)
+      ? AmazonFlavorStore(appId: _map(m, 'amazon')['app_id']?.toString())
       : null,
     appStore: m.containsKey('app_store')
       ? AppStoreFlavorStore(

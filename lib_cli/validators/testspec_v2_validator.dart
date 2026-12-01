@@ -14,13 +14,17 @@ class _Store {
 
   /// A flavor whose devices of the platform are all of these classes needs nothing more.
   final Set<String> enoughAlone;
-  const _Store(this.platform, this.needs, [this.enoughAlone = const {}]);
+
+  /// Classes of which a flavor needs at least one.
+  final Set<String> needsOneOf;
+  const _Store(this.platform, this.needs,
+      [this.enoughAlone = const {}, this.needsOneOf = const {}]);
 }
 
 const _stores = {
   'google_play': _Store('android', {'phone'}, {'tv', 'wear'}),
   'samsung_galaxy': _Store('android', {'phone'}),
-  'amazon': _Store('android', {'phone'}, {'tv'}),
+  'amazon': _Store('android', {}, {'tv'}, {'tablet_7', 'tablet_10'}),
   'app_store': _Store('ios', {'iphone_medium', 'iphone_large'}, {'apple_tv'}),
 };
 
@@ -373,7 +377,11 @@ class TestspecV2Validator {
         }
         continue;
       }
-      final missing = rules.needs.difference(classes);
+      final missing = [
+        ...rules.needs.difference(classes),
+        if (rules.needsOneOf.isNotEmpty && rules.needsOneOf.intersection(classes).isEmpty)
+          rules.needsOneOf.join(' or '),
+      ];
       if (missing.isNotEmpty && !rules.enoughAlone.containsAll(classes)) {
         _warning('$path.stores.$store', "'$store' needs a device of class ${missing.join(' and ')}.");
       }

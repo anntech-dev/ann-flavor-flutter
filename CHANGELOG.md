@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.0
+
+**Changed — new warnings:** `validate` now warns about a flavor with `stores.samsung_galaxy` or `stores.amazon` and no `app_id`, about a Samsung `app_id` that is not 12 digits, and about a missing key file or client setting that those stores need. `validate-testspec` now needs a `tablet_7` or `tablet_10` device for a flavor that lists `amazon`, unless it has only a TV; before, it asked for a phone.
+
+**Fixed:** A store `app_id` written without quotes no longer stops the spec from being read with a type error.
+
 ## 1.20.0
 
 **Changed:** `validate` and `validate-testspec` check the `run` settings of a version 2 `anntestspec.yaml`, which Fastlane 1.12.0 reads: `headless`, `set_locale` and `wipe_data` must be `true` or `false`, and `boot_timeout`, `settle_time` and `test_timeout` whole numbers of 0 or more; an unknown platform or setting gets a warning. A `screenshots.locale` that is not written like `en-US`, `ja` or `zh-Hans` is now an error, since Fastlane 1.12.0 gives the devices that language. A test case parameter named `test_locale` gets a warning: the tooling sets it.

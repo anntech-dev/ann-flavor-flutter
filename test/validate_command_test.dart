@@ -321,4 +321,94 @@ functions:
       }
     });
   });
+
+  group('validate command — Samsung and Amazon settings (REQ-STOR-00090)', () {
+    late Directory tempDir;
+    setUp(() => tempDir = Directory.systemTemp.createTempSync('validate_store_test_'));
+    tearDown(() => tempDir.deleteSync(recursive: true));
+
+    /// The store warnings, as 'path message', for the Android flavors a and b with these stores.
+    Future<List<String>> storeWarnings(String credentials, String a, [String b = '{}']) async {
+      File('${tempDir.path}/annspec.yaml').writeAsStringSync('''
+app:
+  android:
+    default:
+      id: com.example.test
+      credentials: $credentials
+    flavor:
+      a:
+        id_suffix: .a
+        stores: $a
+      b:
+        id_suffix: .b
+        stores: $b
+''');
+      final result = await _runValidate(tempDir, ['--format', 'json']);
+      final json = jsonDecode(result.stdout.toString().trim()) as Map<String, dynamic>;
+      return [
+        for (final w in (json['warnings'] as List).cast<Map<String, dynamic>>())
+          if ('${w['path']}'.contains(RegExp('samsung|amazon'))) '${w['path']} | ${w['message']}',
+      ];
+    }
+
+    const complete = '{samsung_galaxy: {api_key: keys/s.json}, '
+        'amazon: {client_id: c, client_secret: keys/a.txt}}';
+    const both = '{samsung_galaxy: {app_id: "000000000001"}, amazon: {app_id: amzn.a}}';
+
+    test('says nothing about complete settings', () async {
+      expect(await storeWarnings(complete, both, both), isEmpty);
+    });
+
+    test('says nothing about stores no flavor has', () async {
+      expect(await storeWarnings('{}', '{google_play: {priority: 1}}'), isEmpty);
+    });
+
+    test('names a missing app ID of each store', () async {
+      final warnings = await storeWarnings(complete, '{samsung_galaxy: {}, amazon: {app_id: " "}}');
+
+      expect(warnings, [
+        startsWith('app.android.flavor.a.stores.samsung_galaxy | "app_id" is not set'),
+        startsWith('app.android.flavor.a.stores.amazon | "app_id" is not set'),
+      ]);
+    });
+
+    test('names a Samsung app ID that is not 12 digits', () async {
+      for (final id in ['12345', '0000000000012', '00000000000a']) {
+        final warnings = await storeWarnings(complete, '{samsung_galaxy: {app_id: "$id"}}');
+
+        expect(warnings, [startsWith('app.android.flavor.a.stores.samsung_galaxy.app_id | "$id"')]);
+      }
+    });
+
+    test('names a content ID written without quotes', () async {
+      final warnings = await storeWarnings(complete, '{samsung_galaxy: {app_id: 000000000001}}');
+
+      expect(warnings, [
+        startsWith('app.android.flavor.a.stores.samsung_galaxy.app_id | "1" is not a content ID: '
+            'it has 12 digits and is written in quotes.'),
+      ]);
+    });
+
+    test('accepts 12 digits written without quotes, as nothing is lost', () async {
+      expect(await storeWarnings(complete, '{samsung_galaxy: {app_id: 100000000001}}'), isEmpty);
+    });
+
+    test('names each missing credential once, with the flavors that need it', () async {
+      final warnings = await storeWarnings('{}', both, both);
+
+      expect(warnings, [
+        'app.android.default.credentials.samsung_galaxy.api_key | '
+            'Not set, and needed for stores.samsung_galaxy of: a, b.',
+        'app.android.default.credentials.amazon.client_id | Not set, and needed for stores.amazon of: a, b.',
+        'app.android.default.credentials.amazon.client_secret | Not set, and needed for stores.amazon of: a, b.',
+      ]);
+    });
+
+    test('names only the Amazon credential that is missing', () async {
+      final warnings =
+          await storeWarnings('{amazon: {client_id: c}}', '{amazon: {app_id: amzn.a}}');
+
+      expect(warnings, [startsWith('app.android.default.credentials.amazon.client_secret |')]);
+    });
+  });
 }
