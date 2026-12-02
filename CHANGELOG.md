@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.23.0
+
+**Changed:** `validate-testspec` knows the device key `stores` of a version 2 `anntestspec.yaml`: a value that is not a list, or an unknown store, is an error, and a store of the other platform or one that takes no pictures of the device's class is a warning. Two Android devices of one class in a flavor are an error only when they go to one store.
+
 ## 1.22.0
 
 **Changed:** `validate` and `validate-testspec` know `locales` in a version 2 `anntestspec.yaml`, of the file and of a flavor, which Fastlane 1.14.0 reads, and check how each language is written. Giving both `screenshots.locale` and `screenshots.locales` is an error. A flavor without `devices` is now checked on the devices its stores take: two of one class are an error, and a flavor that gets none is a warning.

@@ -20,8 +20,7 @@ class _Store {
 
   /// Classes of which a flavor needs at least one.
   final Set<String> needsOneOf;
-  const _Store(this.platform, this.takes, this.needs,
-      [this.enoughAlone = const {}, this.needsOneOf = const {}]);
+  const _Store(this.platform, this.takes, this.needs, [this.enoughAlone = const {}, this.needsOneOf = const {}]);
 }
 
 const _stores = {
@@ -36,8 +35,19 @@ const _rootKeys = {'version', 'screenshots', 'run', 'stores', 'defaults', 'devic
 const _screenshotKeys = {'enabled', 'locale', 'locales'};
 const _fileKeys = {'driver_file', 'test_file'};
 const _deviceKeys = {
-  'platform', 'class', 'avd', 'simulator', 'port_number', 'driver_file', 'test_file', 'phone_type',
-  'flutter_command', 'system_image', 'device_type', 'screen',
+  'platform',
+  'class',
+  'avd',
+  'simulator',
+  'port_number',
+  'driver_file',
+  'test_file',
+  'phone_type',
+  'flutter_command',
+  'system_image',
+  'device_type',
+  'screen',
+  'stores',
 };
 const _screenKeys = ['width', 'height', 'density'];
 const _flavorKeys = {'tests', 'devices', 'stores', 'locales', 'driver_file', 'test_file', 'screenshots'};
@@ -54,7 +64,10 @@ class _Device {
   final String platform;
   final String deviceClass;
   final YamlMap entry;
-  const _Device(this.platform, this.deviceClass, this.entry);
+
+  /// The stores the device gives; none means no restriction (REQ-TEST-00040).
+  final List<String> stores;
+  const _Device(this.platform, this.deviceClass, this.entry, [this.stores = const []]);
 }
 
 /// Checks a version 2 test spec (REQ-FCLI-00080, REQ-TEST-00010 to 00070).
@@ -117,8 +130,7 @@ class TestspecV2Validator {
   }
 
   void _error(String path, String message, [String? fix]) => errors.add(TestspecIssue(path, message, fix: fix));
-  void _warning(String path, String message, [String? fix]) =>
-      warnings.add(TestspecIssue(path, message, fix: fix));
+  void _warning(String path, String message, [String? fix]) => warnings.add(TestspecIssue(path, message, fix: fix));
   void _info(String path, String message) => infos.add(TestspecIssue(path, message));
 
   void _unknownKeys(YamlMap map, Set<String> known, String path) {
@@ -285,16 +297,26 @@ class TestspecV2Validator {
         }
       }
 
+      final stores = _storeList(entry['stores'], '$path.stores') ?? const <String>[];
+      for (final store in stores) {
+        final rules = _stores[store]!;
+        if (rules.platform != platform) {
+          _warning(
+              '$path.stores.$store', "'$store' is a store for ${rules.platform} devices, and this one is $platform.");
+        } else if (classes.contains(deviceClass) && !rules.takes.contains(deviceClass)) {
+          _warning('$path.stores.$store', "'$store' takes no screenshots of class $deviceClass.");
+        }
+      }
+
       if (classes.contains(deviceClass)) {
-        _devices['${e.key}'] = _Device(platform, deviceClass as String, entry);
+        _devices['${e.key}'] = _Device(platform, deviceClass as String, entry, stores);
       }
     }
   }
 
   /// The screen an Android emulator is created with (REQ-TEST-00020). An AVD has one screen, so the
   /// devices that name it have to agree.
-  void _checkScreen(
-      dynamic screen, String path, String platform, String avd, Map<String, String> screenOfAvd) {
+  void _checkScreen(dynamic screen, String path, String platform, String avd, Map<String, String> screenOfAvd) {
     if (platform != 'android') {
       if (screen != null) {
         _warning(path, "'screen' is for Android devices; it is ignored.");
@@ -360,13 +382,23 @@ class TestspecV2Validator {
     }
     final devices = {for (final n in names) n: _devices[n]!};
 
+    final flavorStores = _flavorStores(entry);
     final byClass = <String, List<String>>{};
-    devices.forEach((name, d) => byClass.putIfAbsent(d.deviceClass, () => []).add(name));
-    final doubled = byClass.entries.where((e) => e.value.length > 1).toList();
+    devices.forEach((name, d) => byClass.putIfAbsent('${d.platform} ${d.deviceClass}', () => []).add(name));
+    final doubled = <String>[];
+    for (final e in byClass.entries) {
+      final clashing = e.value.where((name) {
+        final device = devices[name]!;
+        final stores = _filedStores(device, flavorStores);
+        return e.value.any((other) =>
+            other != name &&
+            (device.platform == 'ios' || _filedStores(devices[other]!, flavorStores).any(stores.contains)));
+      }).toList();
+      if (clashing.length > 1) doubled.add('${clashing.join(' and ')} (${e.key.split(' ').last})');
+    }
     if (doubled.isNotEmpty) {
-      _error('$path.devices',
-          'Two devices of one class: ${doubled.map((e) => '${e.value.join(' and ')} (${e.key})').join('; ')}.',
-          'List one device of each class under  devices:  of the flavor.');
+      _error('$path.devices', 'Two devices of one class: ${doubled.join('; ')}.',
+          'List one device of each class under  devices:  of the flavor, or give Android devices different  stores:.');
     }
 
     _checkStores(path, entry, devices, rootStores);
@@ -388,6 +420,26 @@ class TestspecV2Validator {
     }
   }
 
+  /// The stores of a flavor: its own, else the root's; empty without any.
+  List<String> _flavorStores(YamlMap entry) {
+    final given = [entry['stores'], root['stores']].whereType<YamlList>();
+    return given.isEmpty ? const <String>[] : given.first.map((s) => '$s').where(_stores.containsKey).toList();
+  }
+
+  /// The stores of the flavor narrowed to those the device gives; a flavor without any is not narrowed.
+  List<String> _narrowed(List<String> flavorStores, _Device device) =>
+      device.stores.isEmpty ? flavorStores : flavorStores.where(device.stores.contains).toList();
+
+  /// The Android stores the pictures of a device go to: those of the device in the flavor that take its
+  /// class, Google Play's when there are none, and none when the device gives stores of the flavor's that
+  /// do not take it.
+  List<String> _filedStores(_Device device, List<String> flavorStores) {
+    final taking =
+        _narrowed(flavorStores, device).where((s) => _stores[s]!.takes.contains(device.deviceClass)).toList();
+    if (taking.isNotEmpty) return taking;
+    return device.stores.isNotEmpty && flavorStores.isNotEmpty ? const [] : const ['google_play'];
+  }
+
   /// The devices of a flavor that lists none: those one of its stores takes, all without a store
   /// (REQ-TEST-00030).
   List<String> _defaultDevices(String path, YamlMap entry) {
@@ -395,7 +447,9 @@ class TestspecV2Validator {
     final stores = given.isEmpty ? const <String>[] : given.first.map((s) => '$s').toList();
     final names = [
       for (final e in _devices.entries)
-        if (stores.isEmpty || stores.any((s) => _stores[s]?.takes.contains(e.value.deviceClass) ?? false)) e.key,
+        if (stores.isEmpty ||
+            _narrowed(stores, e.value).any((s) => _stores[s]?.takes.contains(e.value.deviceClass) ?? false))
+          e.key,
     ];
     if (names.isEmpty && _devices.isNotEmpty) {
       _warning('$path.devices', 'The flavor runs on no device: its stores take none of them (${stores.join(', ')}).',
@@ -426,7 +480,10 @@ class TestspecV2Validator {
     final own = _storeList(entry['stores'], '$path.stores');
     for (final store in own ?? rootStores ?? const <String>[]) {
       final rules = _stores[store]!;
-      final classes = devices.values.where((d) => d.platform == rules.platform).map((d) => d.deviceClass).toSet();
+      final classes = devices.values
+          .where((d) => d.platform == rules.platform && (d.stores.isEmpty || d.stores.contains(store)))
+          .map((d) => d.deviceClass)
+          .toSet();
       if (classes.isEmpty) {
         // A root store applies only where the flavor has a device of its platform.
         if (own != null) {
@@ -442,9 +499,7 @@ class TestspecV2Validator {
       if (missing.isNotEmpty && !rules.enoughAlone.containsAll(classes)) {
         _warning('$path.stores.$store', "'$store' needs a device of class ${missing.join(' and ')}.");
       }
-      if (store == 'app_store' &&
-          classes.any((c) => c.startsWith('iphone_')) &&
-          !classes.contains('ipad_13')) {
+      if (store == 'app_store' && classes.any((c) => c.startsWith('iphone_')) && !classes.contains('ipad_13')) {
         _info('$path.stores.$store', 'If the app runs on iPad, App Store also needs an ipad_13 device.');
       }
     }
@@ -453,8 +508,7 @@ class TestspecV2Validator {
   void _checkScreenshots(dynamic screenshots, String path) {
     if (screenshots == null || screenshots is YamlList) return;
     final known = {..._classes.keys, for (final classes in _classes.values) ...classes};
-    if (screenshots is YamlMap &&
-        screenshots.entries.every((e) => known.contains('${e.key}') && e.value is YamlList)) {
+    if (screenshots is YamlMap && screenshots.entries.every((e) => known.contains('${e.key}') && e.value is YamlList)) {
       return;
     }
     _error(path, "'screenshots' must be a list of names, or lists keyed by platform or class.",
