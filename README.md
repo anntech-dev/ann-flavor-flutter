@@ -18,7 +18,7 @@ Add to your Flutter app's `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  ann_flutter_flavor: ^1.23.0
+  ann_flutter_flavor: ^1.24.0
 ```
 
 ---
@@ -320,7 +320,8 @@ dart run ann_flutter_flavor validate-testspec --format json
 Checks `anntestspec.yaml`, the test spec read by the Fastlane plugin. Version 1 files (no `version`
 key) and version 2 files (`version: 2`: devices listed once with a screenshot class, flavors with
 their tests, devices and stores) each have their own rules; for version 2 these include the `run`
-settings, the languages (`locales`) and the devices of each flavor. Exits 1 if the file is missing or has errors.
+settings, the languages (`locales`), the devices of each flavor and the keys for private test values
+(`dart_define_from_file`, `dart_define_keys`). Exits 1 if the file is missing or has errors.
 
 ### doctor
 

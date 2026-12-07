@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.0
+
+**Changed:** `validate` and `validate-testspec` know `dart_define_from_file` and `dart_define_keys` of a version 2 `anntestspec.yaml`, which Fastlane 1.18.0 reads. A path that is not a text, names that are not a list, and a `.properties` file without a list are errors; a list with no file to apply to is a warning. The file itself is not opened.
+
 ## 1.23.0
 
 **Changed:** `validate-testspec` knows the device key `stores` of a version 2 `anntestspec.yaml`: a value that is not a list, or an unknown store, is an error, and a store of the other platform or one that takes no pictures of the device's class is a warning. Two Android devices of one class in a flavor are an error only when they go to one store.

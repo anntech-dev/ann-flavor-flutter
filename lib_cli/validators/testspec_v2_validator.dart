@@ -50,7 +50,9 @@ const _deviceKeys = {
   'stores',
 };
 const _screenKeys = ['width', 'height', 'density'];
-const _flavorKeys = {'tests', 'devices', 'stores', 'locales', 'driver_file', 'test_file', 'screenshots'};
+/// A file of private values and the names to take from it (REQ-TEST-00080).
+const _privateKeys = {'dart_define_from_file', 'dart_define_keys'};
+const _flavorKeys = {'tests', 'devices', 'stores', 'locales', 'driver_file', 'test_file', 'screenshots', ..._privateKeys};
 const _reservedParameters = {'testcase_name', 'flavor', 'phone_type', 'test_locale'};
 
 /// The settings of run.<platform> (REQ-TEST-00060).
@@ -103,7 +105,11 @@ class TestspecV2Validator {
           'Remove one: screenshots.locale is the short form for one language.');
     }
     _checkRun(root['run']);
-    final defaults = _section(root, 'defaults', _fileKeys);
+    final defaults = _section(root, 'defaults', {..._fileKeys, ..._privateKeys});
+    _checkPrivateTypes(defaults, 'annai_app_tests.defaults');
+    if (defaults['dart_define_from_file'] == null && defaults['dart_define_keys'] != null) {
+      _unusedKeys('annai_app_tests.defaults');
+    }
     final rootStores = _storeList(root['stores'], 'annai_app_tests.stores');
 
     final devices = root['devices'];
@@ -365,6 +371,7 @@ class TestspecV2Validator {
     _checkTests(entry['tests'], '$path.tests');
 
     _checkLocales(entry['locales'], '$path.locales');
+    _checkPrivateValues(path, entry, defaults);
 
     var names = <String>[];
     final listed = entry['devices'];
@@ -513,6 +520,42 @@ class TestspecV2Validator {
     }
     _error(path, "'screenshots' must be a list of names, or lists keyed by platform or class.",
         'Keys: ${known.join(', ')}.');
+  }
+
+  /// The types of the two keys at one place of the file.
+  void _checkPrivateTypes(YamlMap entry, String path) {
+    final file = entry['dart_define_from_file'];
+    if (file != null && (file is! String || file.trim().isEmpty)) {
+      _error('$path.dart_define_from_file', 'dart_define_from_file must be the path of a file.',
+          'For example  dart_define_from_file: test_secrets.env');
+    }
+    final keys = entry['dart_define_keys'];
+    if (keys != null && (keys is! YamlList || !keys.every((k) => k is String && RegExp(r'^[^\s=]+$').hasMatch(k)))) {
+      _error('$path.dart_define_keys', "dart_define_keys must be a list of names without spaces or '='.",
+          'For example  dart_define_keys: [test_username, test_password]');
+    }
+  }
+
+  void _unusedKeys(String path) => _warning('$path.dart_define_keys', 'dart_define_keys has no file to apply to.',
+      'Add  dart_define_from_file:  here or in defaults, or remove the list.');
+
+  /// A flavor's own file takes nothing of the defaults; without one, its list replaces the default list. The
+  /// file is not opened: it need not exist where the spec is checked.
+  void _checkPrivateValues(String path, YamlMap entry, YamlMap defaults) {
+    _checkPrivateTypes(entry, path);
+    final own = entry['dart_define_from_file'];
+    final file = own ?? defaults['dart_define_from_file'];
+    if (file == null) {
+      if (entry['dart_define_keys'] != null) _unusedKeys(path);
+      return;
+    }
+    if (file is! String || !file.trim().endsWith('.properties')) return;
+
+    final lists = [entry['dart_define_keys'], if (own == null) defaults['dart_define_keys']];
+    // A list of the wrong type is already reported.
+    if (lists.any((l) => l != null && (l is! YamlList || l.isNotEmpty))) return;
+    _error('$path.dart_define_keys', 'A .properties file needs dart_define_keys.',
+        'List the names to take: the file holds other things, which must not get into the app.');
   }
 
   /// The device comes before the flavor, and the flavor before the defaults.
