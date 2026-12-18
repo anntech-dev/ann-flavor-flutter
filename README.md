@@ -18,7 +18,7 @@ Add to your Flutter app's `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  ann_flutter_flavor: ^1.24.0
+  ann_flutter_flavor: ^1.24.1
 ```
 
 ---

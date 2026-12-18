@@ -120,6 +120,37 @@ void main() {
       expect(f.single.message, contains('"calculator"'));
     });
 
+    group('a flavor served one level lower, as /banking/app/', () {
+      setUp(() => write(
+          'annspec.yaml',
+          _spec(site: _site(hub: 'hub'))
+              .replaceFirst('base_href: /banking/', 'base_href: /banking/app/')));
+
+      test('may have a page of the hub above it', () {
+        write('hub/banking/index.html', 'landing page');
+        write('hub/banking/apple/index.html', 'fine');
+        expect(check(), isEmpty);
+      });
+
+      test('is in the way of a hub entry at its own path', () {
+        write('hub/banking/app/index.html', 'x');
+        final f = check();
+        expect(f.single.message, contains('holds "banking/app"'));
+        expect(f.single.message, contains('/banking/app/'));
+      });
+
+      test('cannot be served below a file', () {
+        write('hub/banking', 'a file');
+        final f = check();
+        expect(f.single.message, contains('holds "banking",'));
+      });
+
+      test('is compared by the exact name', () {
+        write('hub/Banking/app/index.html', 'another folder on the host');
+        expect(check(), isEmpty);
+      });
+    });
+
     test(
         'a hub path the core rejects is not looked at on disk (no ".." escape)',
         () {

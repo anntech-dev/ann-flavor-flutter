@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.24.1
+
+**Fixed:** `validate` no longer rejects a `web.site` whose `hub_dir` holds pages above a flavor's path, such as a landing page `chess/index.html` beside a flavor served at `/chess/app/`. It is still an error when the hub holds something at the flavor's own path, or a file where one of its folders goes. ([DEF-162](https://github.com/anntech-dev/ann-flavor-tooling/issues/162))
+
 ## 1.24.0
 
 **Changed:** `validate` and `validate-testspec` know `dart_define_from_file` and `dart_define_keys` of a version 2 `anntestspec.yaml`, which Fastlane 1.18.0 reads. A path that is not a text, names that are not a list, and a `.properties` file without a list are errors; a list with no file to apply to is a warning. The file itself is not opened.
