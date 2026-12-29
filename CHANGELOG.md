@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.25.0
+
+**Added:** A web app can connect to several Firebase projects at once. `firebase.additional` in the web section of `annspec.yaml` names each one (`project_id`, and optionally `web_app_id` and `service_account`), `sync` configures them, and `AnnFlavor.current.firebaseProjectOptions('<name>')` returns their options. Set `web_app_id` for a project that other apps use: without it `flutterfire` may pick one of its web apps or create one. ([DEF-164](https://github.com/anntech-dev/ann-flavor-tooling/issues/164))
+
+**Fixed:** An app using Firebase `config_file` mode did not compile: the generated file imported options files that are only created for a `project_id`. `firebaseOptions` is now `null` there; call `Firebase.initializeApp()` without options.
+
 ## 1.24.1
 
 **Fixed:** `validate` no longer rejects a `web.site` whose `hub_dir` holds pages above a flavor's path, such as a landing page `chess/index.html` beside a flavor served at `/chess/app/`. It is still an error when the hub holds something at the flavor's own path, or a file where one of its folders goes. ([DEF-162](https://github.com/anntech-dev/ann-flavor-tooling/issues/162))

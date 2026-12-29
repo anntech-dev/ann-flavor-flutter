@@ -173,6 +173,7 @@ class SummaryCommand extends Command<void> {
     if (fb == null) return;
     if (fb.configFile != null) _row('firebase', 'config_file → ${fb.configFile}');
     if (fb.projectId != null) _row('firebase', 'project → ${fb.projectId}');
+    fb.additional.forEach((name, entry) => _row('firebase', '$name → ${entry.projectId}'));
   }
 
   void _printAuth(core.AuthConfig? auth) {

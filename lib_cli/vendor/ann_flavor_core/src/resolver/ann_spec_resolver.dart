@@ -429,6 +429,23 @@ class AnnSpecResolver {
 
   // ── Internal helpers ────────────────────────────────────────────────────────
 
+  /// `firebase.additional` of [levels], most specific first: names are merged, and each
+  /// key of a name comes from the most specific level that sets it (REQ-FIRE-00190).
+  static Map<String, FirebaseAdditionalProject> _mergeAdditional(List<FirebaseConfig?> levels) {
+    final merged = <String, FirebaseAdditionalProject>{};
+    for (final level in levels.reversed) {
+      level?.additional.forEach((name, entry) {
+        final base = merged[name];
+        merged[name] = FirebaseAdditionalProject(
+          projectId:      entry.projectId      ?? base?.projectId,
+          webAppId:       entry.webAppId       ?? base?.webAppId,
+          serviceAccount: entry.serviceAccount ?? base?.serviceAccount,
+        );
+      });
+    }
+    return merged;
+  }
+
   static BuildTypeConfig _effectiveBtConfig(
     Map<String, BuildTypeConfig> flavorBts,
     Map<String, BuildTypeConfig> defaultBts,
@@ -457,13 +474,17 @@ class AnnSpecResolver {
         ?? flavorFirebase?.target
         ?? d?.firebase?.target
         ?? defaultFirebase?.target;
+    final effectiveAdditional = _mergeAdditional([
+      f?.firebase, flavorFirebase, d?.firebase, defaultFirebase,
+    ]);
     final firebase = (effectiveProjectId == null && effectiveConfigFile == null &&
-            effectiveSa == null && effectiveTarget == null) ? null
+            effectiveSa == null && effectiveTarget == null && effectiveAdditional.isEmpty) ? null
         : FirebaseConfig(
             projectId:      effectiveProjectId,
             configFile:     effectiveConfigFile,
             serviceAccount: effectiveSa,
             target:         effectiveTarget,
+            additional:     effectiveAdditional,
           );
     return BuildTypeConfig(
       idSuffix:   IdNameResolver.effectiveBuildTypeSuffix(f?.idSuffix ?? '', d?.idSuffix ?? ''),

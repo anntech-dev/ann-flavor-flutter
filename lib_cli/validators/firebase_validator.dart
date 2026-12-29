@@ -27,6 +27,20 @@ class FirebaseValidator {
     return FirebaseIssues(errors, deprecationMessages(resolved));
   }
 
+  /// REQ-FIRE-00190: the errors of `firebase.additional`, its unknown keys among them.
+  /// [rawDoc] is the YAML document [spec] was read from.
+  static List<String> additionalErrors(core.AnnSpec spec, Map<dynamic, dynamic> rawDoc) => [
+        ...core.AnnSpecValidator.additionalFirebaseErrors(spec),
+        for (final issue in core.StrictModeChecker.check(_plain(rawDoc) as Map<String, dynamic>))
+          if (issue.contains('firebase.additional')) issue,
+      ];
+
+  static dynamic _plain(dynamic v) {
+    if (v is Map) return <String, dynamic>{for (final e in v.entries) '${e.key}': _plain(e.value)};
+    if (v is List) return [for (final e in v) _plain(e)];
+    return v;
+  }
+
   /// REQ-RULE-00030: both locations of functions, or one alias defined differently.
   static List<String> conflictMessages(core.ResolvedFirebase resolved) => [
         for (final c in resolved.conflicts)

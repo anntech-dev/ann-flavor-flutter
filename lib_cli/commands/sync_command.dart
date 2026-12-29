@@ -4,6 +4,7 @@ import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 import 'package:yaml/yaml.dart';
 import '../vendor/ann_flavor_core/ann_flavor_core.dart' as core;
+import '../validators/firebase_validator.dart';
 import '../spec/annspec_reader.dart';
 import '../generators/dart_generator.dart';
 import '../generators/android_generator.dart';
@@ -376,6 +377,10 @@ class SyncCommand extends Command<void> {
       AnnspecReader.read(projectRoot);
       final rawDoc = loadYaml(File(specPath).readAsStringSync()) as YamlMap;
       _checkDeprecatedFirebaseFields(rawDoc, errors);
+      for (final problem in FirebaseValidator.additionalErrors(AnnspecReader.read(projectRoot), rawDoc)) {
+        final i = problem.indexOf(': ');
+        errors.add(i < 0 ? _Issue('firebase.additional', problem) : _Issue(problem.substring(0, i), problem.substring(i + 2)));
+      }
       for (final problem in core.AnnSpecResolver.resolveLinks(AnnspecReader.read(projectRoot)).errors) {
         final i = problem.indexOf(': ');
         errors.add(i < 0 ? _Issue('links', problem) : _Issue('links.${problem.substring(0, i)}', problem.substring(i + 2)));
@@ -421,7 +426,7 @@ class SyncCommand extends Command<void> {
     _scanForDeprecatedFirebase(rawDoc, '', errors);
   }
 
-  static const _knownFirebaseKeys = {'config_file', 'project_id', 'service_account', 'target'};
+  static const _knownFirebaseKeys = {'config_file', 'project_id', 'service_account', 'target', 'additional'};
 
   void _scanForDeprecatedFirebase(dynamic node, String path, List<_Issue> errors) {
     if (node is! YamlMap) return;
@@ -435,7 +440,7 @@ class SyncCommand extends Command<void> {
             errors.add(_Issue(
               '$childPath.$fbKey',
               '"$fbKey" is not a recognised firebase field. '
-              'Valid fields: config_file, project_id, service_account, target.',
+              'Valid fields: config_file, project_id, service_account, target, additional (web).',
             ));
           }
         }

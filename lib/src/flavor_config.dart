@@ -150,6 +150,16 @@ abstract class AnnFlavorConfig {
   /// [firebaseOptionsFor].
   dynamic get firebaseOptions => firebaseOptionsFor();
 
+  /// Options of the extra Firebase project [name] of a web app
+  /// (`firebase.additional` in `annspec.yaml`), or `null` if this flavor has no
+  /// project of that name for the platform and build type. Both default as for
+  /// [firebaseOptionsFor]; only web has extra projects. The app initialises it:
+  /// `Firebase.initializeApp(name: name, options: options)`.
+  ///
+  /// Typed `dynamic` for the reason given at [firebaseOptionsFor], and throws
+  /// [StateError] under the same contract.
+  dynamic firebaseProjectOptions(String name, [AnnPlatform? platform, String? buildType]) => null;
+
   // ── Custom config ───────────────────────────────────────────────────────
 
   /// Resolved `custom:` config group [group] for this flavor on [platform]

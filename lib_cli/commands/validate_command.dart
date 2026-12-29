@@ -248,6 +248,10 @@ class ValidateCommand extends Command<void> {
     for (final problem in issues.warnings) {
       warnings.add(split(problem, 'firebase'));
     }
+    final rawDoc = loadYaml(File(p.join(projectRoot, 'annspec.yaml')).readAsStringSync()) as YamlMap;
+    for (final problem in FirebaseValidator.additionalErrors(spec, rawDoc)) {
+      errors.add(split(problem, 'firebase.additional'));
+    }
   }
 
   // ── Android platform ───────────────────────────────────────────────────────
@@ -608,6 +612,17 @@ class ValidateCommand extends Command<void> {
   }) {
     if (firebase == null) return;
 
+    if (_firebaseMode == 'inline') {
+      firebase.additional.forEach((name, entry) {
+        if (entry.serviceAccount != null) return;
+        warnings.add(_Issue(
+          '$path.additional.$name',
+          'no "service_account" is set — flutterfire configure will fail without credentials.',
+          fix: 'Add:  service_account: "keys/firebase-sa.json"  to the entry.',
+        ));
+      });
+    }
+
     if (firebase.configFile != null && firebase.projectId != null) {
       errors.add(_Issue(
         path,
@@ -709,7 +724,7 @@ class ValidateCommand extends Command<void> {
   }
 
   static const _knownFirebaseKeys = {
-    'config_file', 'project_id', 'service_account', 'target',
+    'config_file', 'project_id', 'service_account', 'target', 'additional',
     // 'file' is intentionally absent — caught separately as a deprecated-field error.
   };
 
@@ -734,7 +749,7 @@ class ValidateCommand extends Command<void> {
             errors.add(_Issue(
               '$childPath.$fbKey',
               '"$fbKey" is not a recognised firebase field.',
-              fix: 'Valid fields are: config_file, project_id, service_account, target.',
+              fix: 'Valid fields are: config_file, project_id, service_account, target, additional (web).',
             ));
           }
         }

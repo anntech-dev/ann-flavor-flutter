@@ -168,6 +168,9 @@ class FirebaseGenerator {
         final flag = cmd.platform == 'ios' ? '-i' : '-a';
         buf.write(' \\\n  $flag ${cmd.bundleId}');
       }
+      if (cmd.webAppId != null) {
+        buf.write(' \\\n  --web-app-id ${cmd.webAppId}');
+      }
       if (cmd.serviceAccount != null) {
         buf.write(' \\\n  --service-account ${cmd.serviceAccount}');
       }
@@ -316,6 +319,28 @@ class FirebaseGenerator {
           final fb = output.effectiveFirebase;
           if (fb == null) continue;
 
+          // Fully resolved bundle ID — includes the build-type suffix, unlike
+          // the old mirror-based computation which silently dropped it.
+          final bundleId = output.effectiveId;
+
+          // Extra Firebase projects, web only (REQ-FIRE-00200).
+          if (platformKey == 'web') {
+            fb.additional.forEach((name, extra) {
+              cmds.add(_FbCmd(
+                projectId:      extra.projectId!,
+                serviceAccount: extra.serviceAccount,
+                webAppId:       extra.webAppId,
+                outFile:        'lib/generated/firebase/'
+                    '${flavorKey}_${buildType}_web_${name}_firebase_options.dart',
+                platform:       platformKey,
+                label:          '$flavorKey / $buildType / $platformKey / $name',
+                flavor:         flavorKey,
+                buildType:      buildType,
+                bundleId:       bundleId.isEmpty ? null : bundleId,
+              ));
+            });
+          }
+
           // iOS does not use config_file — it downloads config via project_id.
           if (platformKey == 'ios' && fb.configFile != null && fb.projectId == null) {
             throw StateError(
@@ -330,10 +355,6 @@ class FirebaseGenerator {
 
           final outFile =
               'lib/generated/firebase/${flavorKey}_${buildType}_${platformKey}_firebase_options.dart';
-
-          // Fully resolved bundle ID — includes the build-type suffix, unlike
-          // the old mirror-based computation which silently dropped it.
-          final bundleId = output.effectiveId;
 
           final iosTarget = platformKey == 'ios' && iosPlatform != null
               ? core.IosResolution.target(iosPlatform, flavorKey, buildType)
@@ -372,6 +393,9 @@ class FirebaseGenerator {
     if (cmd.bundleId != null) {
       args.addAll([cmd.platform == 'ios' ? '-i' : '-a', cmd.bundleId!]);
     }
+    if (cmd.webAppId != null) {
+      args.addAll(['--web-app-id', cmd.webAppId!]);
+    }
     // Service account is the only supported auth method (REQ-FIRE-00100 — no ADC/gcloud fallback).
     if (cmd.serviceAccount != null) {
       args.addAll(['--service-account', cmd.serviceAccount!]);
@@ -390,6 +414,7 @@ class _FbCmd {
   final String buildType;
   final String? bundleId;        // -i (iOS) or -a (Android)
   final String? iosTarget;  // --target (iOS only, default Runner)
+  final String? webAppId;   // --web-app-id (additional web projects only)
 
   const _FbCmd({
     required this.projectId,
@@ -401,5 +426,6 @@ class _FbCmd {
     required this.buildType,
     this.bundleId,
     this.iosTarget,
+    this.webAppId,
   });
 }

@@ -24,8 +24,14 @@ class DartGenerator {
       for (final platformKey in ['android', 'ios', 'web', 'windows']) {
         final byBuildType = byPlatform[platformKey];
         if (byBuildType == null) continue;
-        final fbRelease = byBuildType['release']?.effectiveFirebase;
-        final fbDebug   = byBuildType['debug']?.effectiveFirebase;
+        final fbRelease = _primary(byPlatform, platformKey, 'release');
+        final fbDebug   = _primary(byPlatform, platformKey, 'debug');
+        for (final buildType in ['release', 'debug']) {
+          for (final name in _additional(byPlatform, platformKey, buildType).keys) {
+            fbImports.add("import './firebase/${_fbFile(flavorKey, platformKey, buildType, name)}' "
+                'as ${_fbAlias(flavorKey, platformKey, buildType, name)};');
+          }
+        }
         if (fbRelease != null) {
           fbImports.add("import './firebase/${_fbFile(flavorKey, platformKey, 'release')}' as ${_fbAlias(flavorKey, platformKey, 'release')};");
         }
@@ -111,12 +117,19 @@ class DartGenerator {
 
     _writeAuthForOverride(buf, flavorKey, byPlatform, spec);
 
-    final hasFirebaseForFlavor = byPlatform.values.any(
-      (byBt) => byBt.values.any((r) => r.effectiveFirebase != null),
-    );
+    // Only with an options file to return: the FirebaseOptions import comes with one.
+    final hasFirebaseForFlavor = _additionalNames(byPlatform).isNotEmpty ||
+        byPlatform.keys.any((platformKey) =>
+            _primary(byPlatform, platformKey, 'release') != null ||
+            _primary(byPlatform, platformKey, 'debug') != null);
     if (hasFirebaseForFlavor) {
       buf.writeln();
       _writeFirebaseOptionsForOverride(buf, flavorKey, byPlatform, spec);
+    }
+
+    if (_additionalNames(byPlatform).isNotEmpty) {
+      buf.writeln();
+      _writeFirebaseProjectOptionsOverride(buf, flavorKey, byPlatform, spec);
     }
 
     // customFor(platform, group, buildType) — collected per platform, not
@@ -381,7 +394,7 @@ class DartGenerator {
       final bt = StringBuffer();
       bt.writeln('switch (buildType) {');
       for (final key in ['release', 'debug']) {
-        final fb = byPlatform[platformKey]?[key]?.effectiveFirebase;
+        final fb = _primary(byPlatform, platformKey, key);
         if (fb != null) {
           final alias = _fbAlias(flavorKey, platformKey, key);
           bt.writeln("  case '$key': return $alias.DefaultFirebaseOptions.currentPlatform;");
@@ -389,7 +402,7 @@ class DartGenerator {
           bt.writeln("  case '$key': return null;");
         }
       }
-      final releaseFb = byPlatform[platformKey]?['release']?.effectiveFirebase;
+      final releaseFb = _primary(byPlatform, platformKey, 'release');
       if (releaseFb != null) {
         final alias = _fbAlias(flavorKey, platformKey, 'release');
         bt.writeln("  default: return $alias.DefaultFirebaseOptions.currentPlatform;");
@@ -400,6 +413,75 @@ class DartGenerator {
       bodies[platformKey] = bt.toString();
     }
     buf.writeln('  @override FirebaseOptions? firebaseOptionsFor([AnnPlatform? platform, String? buildType]) {');
+    buf.writeln('    platform ??= AnnFlavor.platform;');
+    buf.writeln('    buildType ??= AnnFlavor.buildType;');
+    _writeCollapsedSwitch(buf, bodies);
+    buf.writeln('  }');
+  }
+
+  // Only web has `firebase.additional` (REQ-FIRE-00200).
+  static Map<String, core.FirebaseAdditionalProject> _additional(
+    Map<String, Map<String, core.ResolvedBuildOutput>> byPlatform,
+    String platformKey,
+    String buildType,
+  ) {
+    if (platformKey != 'web') return const {};
+    return byPlatform[platformKey]?[buildType]?.effectiveFirebase?.additional ?? const {};
+  }
+
+  static Set<String> _additionalNames(Map<String, Map<String, core.ResolvedBuildOutput>> byPlatform) => {
+        ..._additional(byPlatform, 'web', 'release').keys,
+        ..._additional(byPlatform, 'web', 'debug').keys,
+      };
+
+  // The firebase config that has a primary options file. flutterfire runs for a
+  // `project_id` only: `config_file` mode has no Dart options (REQ-FIRE-00130),
+  // and a block may hold `additional` alone.
+  static core.FirebaseConfig? _primary(
+    Map<String, Map<String, core.ResolvedBuildOutput>> byPlatform,
+    String platformKey,
+    String buildType,
+  ) {
+    final fb = byPlatform[platformKey]?[buildType]?.effectiveFirebase;
+    return fb?.projectId == null ? null : fb;
+  }
+
+  static void _writeFirebaseProjectOptionsOverride(
+    StringBuffer buf,
+    String flavorKey,
+    Map<String, Map<String, core.ResolvedBuildOutput>> byPlatform,
+    core.AnnSpec spec,
+  ) {
+    final bodies = <String, String>{};
+    for (final platformKey in ['android', 'ios', 'web', 'windows']) {
+      if (!spec.flavorExistsOn(platformKey, flavorKey)) {
+        bodies[platformKey] = 'throw StateError(\n'
+            "  \"'$flavorKey'.firebaseProjectOptions(\$name, AnnPlatform.$platformKey, \$buildType): this flavor has no entry under app.$platformKey.flavor in annspec.yaml.\",\n"
+            ');';
+        continue;
+      }
+      if (platformKey != 'web') {
+        bodies[platformKey] = 'return null;';
+        continue;
+      }
+      final body = StringBuffer();
+      body.writeln('switch (name) {');
+      for (final name in _additionalNames(byPlatform)) {
+        String options(String buildType) =>
+            _additional(byPlatform, platformKey, buildType).containsKey(name)
+                ? '${_fbAlias(flavorKey, platformKey, buildType, name)}.DefaultFirebaseOptions.currentPlatform'
+                : 'null';
+        body.writeln("  case '$name': return switch (buildType) {");
+        body.writeln("    'debug' => ${options('debug')},");
+        body.writeln("    'release' => ${options('release')},");
+        body.writeln('    _ => ${options('release')},');
+        body.writeln('  };');
+      }
+      body.writeln('  default: return null;');
+      body.write('}');
+      bodies[platformKey] = body.toString();
+    }
+    buf.writeln('  @override FirebaseOptions? firebaseProjectOptions(String name, [AnnPlatform? platform, String? buildType]) {');
     buf.writeln('    platform ??= AnnFlavor.platform;');
     buf.writeln('    buildType ??= AnnFlavor.buildType;');
     _writeCollapsedSwitch(buf, bodies);
@@ -498,12 +580,12 @@ class DartGenerator {
   }
 
   // Matches original naming: ledger_in_release_android_firebase_options.dart
-  static String _fbFile(String flavor, String platform, String buildType) =>
-      '${flavor}_${buildType}_${platform}_firebase_options.dart';
+  static String _fbFile(String flavor, String platform, String buildType, [String? name]) =>
+      '${flavor}_${buildType}_${platform}_${name == null ? '' : '${name}_'}firebase_options.dart';
 
   // Matches original alias: ledger_inreleaseandroid (flavor keeps underscore)
-  static String _fbAlias(String flavor, String platform, String buildType) =>
-      '${flavor.replaceAll('_', '')}$buildType$platform';
+  static String _fbAlias(String flavor, String platform, String buildType, [String? name]) =>
+      '${flavor.replaceAll('_', '')}$buildType$platform${name == null ? '' : '_$name'}';
 
   static String _camel(String s) {
     final parts = s.split('_');

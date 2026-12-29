@@ -18,7 +18,7 @@ Add to your Flutter app's `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  ann_flutter_flavor: ^1.24.1
+  ann_flutter_flavor: ^1.25.0
 ```
 
 ---
@@ -206,6 +206,10 @@ may cause stale config if left alongside the generated files.
 
 `flutterfire configure` requires authentication. The only supported auth method is a
 Firebase service account JSON — no `firebase login`, `gcloud auth`, or ADC.
+
+**Several projects in one web app:** `firebase.additional` names extra Firebase projects of a web app, per build
+type, and `AnnFlavor.current.firebaseProjectOptions('<name>')` returns the options of each. See the
+[Firebase setup guide](https://github.com/anntech-dev/ann-flavor-tooling/blob/main/docs/04-userguide/flutter/firebase-setup.md).
 
 **Generate the service account:**
 1. Firebase Console → Project Settings → Service accounts

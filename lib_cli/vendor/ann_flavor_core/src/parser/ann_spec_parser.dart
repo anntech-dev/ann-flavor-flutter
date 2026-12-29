@@ -457,6 +457,14 @@ class AnnSpecParser {
     configFile:     m['config_file'] as String?,
     serviceAccount: m['service_account'] as String?,
     target:         m['target'] as String?,
+    additional:     _map(m, 'additional').map((name, v) {
+      final am = _asMap(v);
+      return MapEntry(name, FirebaseAdditionalProject(
+        projectId:      am['project_id']?.toString(),
+        webAppId:       am['web_app_id']?.toString(),
+        serviceAccount: am['service_account']?.toString(),
+      ));
+    }),
   );
 
   static AuthConfig _parseAuthConfig(Map<String, dynamic> m) => AuthConfig(

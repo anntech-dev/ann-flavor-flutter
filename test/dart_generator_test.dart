@@ -1100,4 +1100,65 @@ app:
       expect(generated, contains('get appleId => null'));
     });
   });
+
+  group('dart_generator — firebase config_file mode', () {
+    late Directory tempDir;
+    setUp(() => tempDir = Directory.systemTemp.createTempSync('dartgen_config_file_test_'));
+    tearDown(() => tempDir.deleteSync(recursive: true));
+
+    void writeSpec(String dir, {String ios = ''}) {
+      File('$dir/annspec.yaml').writeAsStringSync('''
+enabled: true
+app:
+  integrations:
+    firebase: true
+  android:
+    default:
+      id: com.example.test
+      sdk: { minSdk: 24, compileSdk: 35, targetSdk: 35 }
+    flavor:
+      app:
+        name: "Test App"
+        main_file: "lib/main.dart"
+        version_name: "1.0.0"
+        version_code: 100000
+        firebase: { config_file: "keys/google-services.json" }
+$ios''');
+    }
+
+    // REQ-FIRE-00130: the native SDK reads the file; there are no Dart options.
+    test('imports no options file and no firebase_core', () async {
+      writeSpec(tempDir.path);
+      final result = await _runSync(tempDir);
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      final content = _readGenerated(tempDir);
+      expect(content, isNot(contains('firebase_options.dart')));
+      expect(content, isNot(contains('firebase_core')));
+      expect(content, isNot(contains('FirebaseOptions? firebaseOptionsFor')));
+    });
+
+    test('beside a project_id platform, gives null for the config_file platform', () async {
+      writeSpec(tempDir.path, ios: '''
+  ios:
+    default:
+      id: com.example.test
+    flavor:
+      app:
+        name: "Test App"
+        main_file: "lib/main.dart"
+        version_name: "1.0.0"
+        version_code: 100000
+        firebase: { project_id: "my-project" }
+''');
+      final result = await _runSync(tempDir);
+      expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+      final content = _readGenerated(tempDir);
+      expect(content, contains('app_release_ios_firebase_options.dart'));
+      expect(content, isNot(contains('android_firebase_options.dart')));
+      final method = content.substring(content.indexOf('FirebaseOptions? firebaseOptionsFor('));
+      final android = method.substring(method.indexOf('case AnnPlatform.android:'), method.indexOf('case AnnPlatform.ios:'));
+      expect(android, contains("case 'release': return null;"));
+      expect(android, contains("case 'debug': return null;"));
+    });
+  });
 }

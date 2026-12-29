@@ -361,6 +361,12 @@ const _schema = <String, _ClassSchema>{
     'config_file': null,
     'service_account': null,
     'target': null,
+    'additional': _Nested.map('FirebaseAdditionalProject'),
+  }),
+  'FirebaseAdditionalProject': _ClassSchema({
+    'project_id': null,
+    'web_app_id': null,
+    'service_account': null,
   }),
   'AuthConfig': _ClassSchema({
     'clientId': null,

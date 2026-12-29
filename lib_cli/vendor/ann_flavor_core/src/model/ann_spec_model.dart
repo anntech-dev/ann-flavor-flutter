@@ -685,8 +685,19 @@ class FirebaseConfig {
   final String? configFile;
   final String? serviceAccount;
   final String? target;
+  /// Extra Firebase projects of a web app, by name (REQ-FIRE-00190).
+  final Map<String, FirebaseAdditionalProject> additional;
 
-  const FirebaseConfig({this.projectId, this.configFile, this.serviceAccount, this.target});
+  const FirebaseConfig({this.projectId, this.configFile, this.serviceAccount, this.target,
+      this.additional = const {}});
+}
+
+class FirebaseAdditionalProject {
+  final String? projectId;
+  final String? webAppId;
+  final String? serviceAccount;
+
+  const FirebaseAdditionalProject({this.projectId, this.webAppId, this.serviceAccount});
 }
 
 // ─── Info.plist raw overrides (iOS only; structurally valid on the shared
